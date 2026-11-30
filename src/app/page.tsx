@@ -1,0 +1,287 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RunView } from "@/lib/engine";
+
+type Mail = RunView["emails"][number];
+type Inv = RunView["invitations"][number];
+interface Failure { message: string; errors: string[]; manager_notified?: string[]; emails?: Mail[] }
+
+const rs = (n: number | null | undefined) => (n === null || n === undefined ? "-" : `Rs ${n.toLocaleString("en-IN")}`);
+const LABEL: Record<string, string> = { CONFIRMED: "Confirmed", DECLINED: "Declined", NO_RESPONSE: "No response", ESCALATED: "Needs your decision", PENDING: "Waiting" };
+const SAMPLES = [
+  "Sounds great, I'm in!",
+  "Could you do Rs. 12,000 for this?",
+  "My rate is Rs. 25,000, my audience is huge.",
+  "Fee is fine, but I'd need exclusivity for 3 months.",
+  "Can Glowleaf reuse my reel in paid ads?",
+  "Thanks, but I'll pass this time.",
+  "Hmm, let me think about it.",
+  "Please don't email me again.",
+];
+
+export default function Home() {
+  const [run, setRun] = useState<RunView | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [busy, setBusy] = useState<string>("");
+  const [simulate, setSimulate] = useState(true);
+  const [tab, setTab] = useState<"manager" | "creators" | "history">("manager");
+  const [replyInv, setReplyInv] = useState("");
+  const [replyText, setReplyText] = useState("");
+  const [note, setNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const inflight = useRef(false);
+
+  const load = useCallback(async (id: string) => {
+    const r = await fetch(`/api/campaigns/${id}`, { cache: "no-store" });
+    const j = await r.json();
+    if (j.ok) {
+      setRun(j);
+      setFailure(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.location.hash.replace("#", "");
+    if (/^run_[a-z0-9]+$/.test(id)) load(id).catch(() => {});
+  }, [load]);
+
+  async function post(url: string, body?: unknown) {
+    const r = await fetch(url, { method: "POST", headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    return r.json();
+  }
+
+  async function upload(file: File) {
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusy("Reading your file and contacting creators...");
+    setFailure(null);
+    setRun(null);
+    setNote("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("simulate", String(simulate));
+      const r = await fetch("/api/campaigns", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({ ok: false, message: "The server sent back something unexpected. Please try again." }));
+      if (j.ok) {
+        setRun(j);
+        window.location.hash = j.run_id;
+        setTab("manager");
+      } else {
+        setFailure({ message: j.message || "The file could not be used.", errors: j.errors || [], manager_notified: j.manager_notified, emails: j.emails });
+        if (j.run_id) window.location.hash = j.run_id;
+      }
+    } catch {
+      setFailure({ message: "We couldn't reach the server. Check your connection and try again.", errors: [] });
+    } finally {
+      setBusy("");
+      inflight.current = false;
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function action(label: string, fn: () => Promise<{ ok?: boolean; message?: string } & Partial<RunView>>) {
+    setBusy(label);
+    setNote("");
+    try {
+      const j = await fn();
+      if (j.ok === false) setNote(j.message || "That did not work.");
+      else if (j.run_id) setRun(j as RunView);
+    } catch {
+      setNote("We couldn't reach the server.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const sendReply = () =>
+    action("Reading the reply...", async () => {
+      const j = await post(`/api/campaigns/${run!.run_id}/replies`, { invite_id: replyInv, message: replyText });
+      if (j.ok) {
+        setReplyText("");
+        if (j.ignored) setNote(`${replyInv} was already closed, so nothing changed.`);
+        else if (j.read_as) setNote(`Read as: ${j.read_as.note || j.read_as.intent} (${j.read_as.reader})`);
+        const r = await fetch(`/api/campaigns/${run!.run_id}`, { cache: "no-store" });
+        return r.json();
+      }
+      return j;
+    });
+
+  const open = run?.invitations.filter((i) => i.status === "PENDING") ?? [];
+  useEffect(() => {
+    if (run && !open.find((i) => i.invite_id === replyInv)) setReplyInv(open[0]?.invite_id ?? "");
+  }, [run, open, replyInv]);
+
+  const managerMails = run?.emails.filter((m) => ["escalation", "summary", "validation"].includes(m.kind)) ?? [];
+  const creatorMails = run?.emails.filter((m) => !["escalation", "summary", "validation"].includes(m.kind)) ?? [];
+
+  return (
+    <main>
+      <h1>Glowleaf creator outreach</h1>
+      <p className="sub">Upload the creator list for a campaign and hear back once, with every creator either confirmed or clearly accounted for.</p>
+
+      <section className="card" aria-label="Upload">
+        <h2>1. Upload the roster</h2>
+        <div className="row">
+          <input
+            ref={fileRef}
+            id="roster-file"
+            name="file"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={!!busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) upload(f);
+            }}
+          />
+        </div>
+        <p className="small" style={{ marginTop: 10 }}>
+          <label>
+            <input type="checkbox" checked={simulate} onChange={(e) => setSimulate(e.target.checked)} disabled={!!busy} /> Let stand-in creators reply automatically (demo mode). Untick to type each creator&apos;s reply yourself.
+          </label>
+        </p>
+        <p className="small">
+          Need a file? <a href="/Glowleaf_Input_Template.xlsx">Download the template</a> or <a href="/Glowleaf_Demo_Roster.xlsx">a 10-creator demo roster</a>.
+        </p>
+        {busy && (
+          <p role="status">
+            <span className="spin" />
+            {busy}
+          </p>
+        )}
+      </section>
+
+      {failure && (
+        <section className="card" role="alert" aria-label="Problem with the file">
+          <div className="banner bad">
+            {failure.message}
+            {failure.errors.length > 0 && (
+              <ul>
+                {failure.errors.map((e, i) => (
+                  <li key={i}>{e}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <p className="small">
+            {failure.manager_notified?.length ? `We emailed the brand manager (${failure.manager_notified.join(", ")}) about this.` : "No manager email could be read from the file, so the problem is shown here only."} Nothing was sent to any creator. Fix the file and upload it again.
+          </p>
+        </section>
+      )}
+
+      {run && run.status !== "rejected" && (
+        <>
+          <section className="card" aria-label="Result">
+            <h2>2. Where things stand</h2>
+            {run.status === "complete" ? (
+              <div className="banner ok" role="status">All {run.totals.invitations} invitations are settled. The manager has been sent the summary email.</div>
+            ) : (
+              <div className="banner warn" role="status">{run.totals.open} of {run.totals.invitations} invitations are still waiting on a creator.</div>
+            )}
+            <div className="stats">
+              <div className="stat"><b>{run.totals.confirmed}</b>Confirmed</div>
+              <div className="stat"><b>{run.totals.declined}</b>Declined</div>
+              <div className="stat"><b>{run.totals.no_response}</b>No response</div>
+              <div className="stat"><b>{run.totals.escalated}</b>Needs a decision</div>
+              <div className="stat"><b>{run.totals.open}</b>Waiting</div>
+            </div>
+            <div className="tablewrap">
+              <table>
+                <thead>
+                  <tr><th>Invite</th><th>Creator</th><th>Status</th><th>Agreed fee</th><th>What happened</th></tr>
+                </thead>
+                <tbody>
+                  {run.invitations.map((i: Inv) => (
+                    <tr key={i.invite_id} data-invite={i.invite_id}>
+                      <td><b>{i.invite_id}</b></td>
+                      <td>{i.creator}<div className="small">{i.email}</div></td>
+                      <td><span className={`pill ${i.status}`}>{LABEL[i.status] ?? i.status}</span><div className="small">{i.status}</div></td>
+                      <td>{i.status === "CONFIRMED" ? rs(i.fee) : "-"}<div className="small">on file {rs(i.standard_fee)} / max {rs(i.max_fee)}</div></td>
+                      <td>
+                        {i.reason || (i.status === "PENDING" ? `Offer of ${rs(i.offered_fee)} sent, waiting for a reply` : "")}
+                        <details className="hist"><summary>Conversation</summary>{i.history.map((h, k) => <div key={k}>{h.dir === "in" ? "Creator: " : h.dir === "out" ? "We: " : "Note: "}{h.text}</div>)}</details>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {run.summary_lines.length > 0 && (
+            <section className="card" aria-label="Summary">
+              <h2>Creator outreach summary</h2>
+              <p className="small">This is exactly what the manager receives, in one email.</p>
+              <pre className="summary" id="summary-lines">{run.summary_lines.join("\n")}</pre>
+            </section>
+          )}
+
+          {open.length > 0 && (
+            <section className="card" aria-label="Replies and timing">
+              <h2>3. Creator replies and timing</h2>
+              <div className="row" style={{ marginBottom: 10 }}>
+                <select value={replyInv} onChange={(e) => setReplyInv(e.target.value)} aria-label="Invitation">
+                  {open.map((i) => <option key={i.invite_id} value={i.invite_id}>{i.invite_id} - {i.creator}</option>)}
+                </select>
+                <select aria-label="Example replies" value="" onChange={(e) => e.target.value && setReplyText(e.target.value)}>
+                  <option value="">Example replies...</option>
+                  {SAMPLES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Type what the creator wrote back, in their own words" aria-label="Creator reply" />
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="primary" disabled={!!busy || !replyText.trim() || !replyInv} onClick={sendReply}>Send this reply</button>
+                <button disabled={!!busy} onClick={() => action("Letting stand-in creators reply...", () => post(`/api/campaigns/${run.run_id}/simulate`))}>Let stand-in creators reply</button>
+                <button disabled={!!busy} onClick={() => action("Sending reminders...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "reminder" }))}>Send the one reminder</button>
+                <button disabled={!!busy} onClick={() => action("Closing out silent creators...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "final" }))}>Close out silent creators</button>
+              </div>
+              <p className="small" style={{ marginTop: 8 }}>
+                In real life reminders go out {mins(run.created_at, run.timers.reminder_due_at)} min after the upload and silent creators are closed out {mins(run.created_at, run.timers.giveup_due_at)} min after (inside the two-hour target). These buttons skip the wait.
+              </p>
+              {note && <p role="status"><b>{note}</b></p>}
+            </section>
+          )}
+          {open.length === 0 && note && <p role="status"><b>{note}</b></p>}
+
+          <section className="card" aria-label="Emails">
+            <h2>Emails the system sent</h2>
+            <div className="tabs" role="tablist">
+              <button role="tab" aria-selected={tab === "manager"} onClick={() => setTab("manager")}>To the manager ({managerMails.length})</button>
+              <button role="tab" aria-selected={tab === "creators"} onClick={() => setTab("creators")}>To creators ({creatorMails.length})</button>
+            </div>
+            {(tab === "manager" ? managerMails : creatorMails).map((m) => <MailCard key={m.id} m={m} />)}
+            {(tab === "manager" ? managerMails : creatorMails).length === 0 && <p className="small">Nothing here yet.</p>}
+          </section>
+        </>
+      )}
+
+      {failure?.emails && failure.emails.length > 0 && (
+        <section className="card" aria-label="Emails">
+          <h2>Email sent to the manager</h2>
+          {failure.emails.map((m) => <MailCard key={m.id} m={m} />)}
+        </section>
+      )}
+
+      <p className="small">API for scripts: <code>POST /api/campaigns</code> (file), <code>POST /api/run</code> (file, start to finish), <code>GET /api/campaigns/:id</code>. See the README.</p>
+    </main>
+  );
+}
+
+function mins(a: string, b: string) {
+  return Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000);
+}
+
+function MailCard({ m }: { m: Mail }) {
+  return (
+    <details className={`mail ${m.kind === "escalation" ? "esc" : ""}`}>
+      <summary>
+        <span><b>{m.subject}</b></span>
+        <span className="small">to {m.to}</span>
+      </summary>
+      <pre>{m.text}</pre>
+      <div className="small" style={{ padding: "6px 12px" }}>{m.delivery}</div>
+    </details>
+  );
+}
