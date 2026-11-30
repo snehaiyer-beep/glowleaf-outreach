@@ -4,7 +4,7 @@ MESA Term 2 mid-term build: **Locking Creator Collaborations at Glowleaf**.
 
 The brand manager uploads one Excel file (the roster). The app emails every invited creator, reads their replies, negotiates inside the approved fee limits, and then sends **one** summary email in which every creator is either `CONFIRMED`, `DECLINED`, `NO_RESPONSE` or `ESCALATED`. Anything that needs the manager gets its own `ESCALATION [INV-xxx]` email.
 
-- Live app: see the Vercel URL in the repo "About" box / submission form
+- Live app: https://glowleaf-outreach-ten.vercel.app
 - Input: the template `Glowleaf_Input_Template.xlsx` (sheets `Creators` and `Invitations`, exact columns from the brief)
 
 ## How it works
