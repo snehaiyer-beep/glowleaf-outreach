@@ -85,7 +85,7 @@ export interface MailRecord {
 export interface Classification {
   intent: "accept" | "counter" | "decline" | "unsubscribe" | "unclear" | "other_request";
   fee: number | null;
-  requests: ("exclusivity" | "ad_usage" | "other")[];
+  requests: ("exclusivity" | "ad_usage" | "extra_deliverables" | "freebies" | "deadline_change" | "terms" | "other")[];
   note: string;
   reader: "gemini" | "rules";
 }

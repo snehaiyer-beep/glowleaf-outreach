@@ -268,3 +268,64 @@ describe("reading replies in their own words", () => {
     expect(r("Yes, happy to!\n\nOn Mon, Glowleaf wrote:\n> Fee: Rs 10,000 and exclusivity?").intent).toBe("accept");
   });
 });
+
+describe("one unambiguous fee only", () => {
+  for (const text of ["I'd do it for 11000-13000", "somewhere between 12k and 14k", "maybe around 12000?", "either 11000 or 13000, you choose", "10000 or 12000 works"]) {
+    it(`asks once, then no: "${text}"`, async () => {
+      const run = await start();
+      await reply(run.id, "INV-001", text);
+      expect((await status(run.id)).status).toBe("PENDING");
+      expect((await view(run.id, { settle: false }))!.emails.filter((m) => m.kind === "clarify")).toHaveLength(1);
+      await reply(run.id, "INV-001", text);
+      expect(await status(run.id)).toMatchObject({ status: "DECLINED", fee: null });
+    });
+  }
+  it("a range never confirms, even when the whole range is within the maximum", () => {
+    expect(classifyWithRules("11000-13000").intent).toBe("unclear");
+    expect(classifyWithRules("Could you do 12000?").intent).toBe("counter");
+  });
+  it("yes after the counter-offer confirms the maximum, nothing else", async () => {
+    const run = await start();
+    await reply(run.id, "INV-001", "I want 20000");
+    await reply(run.id, "INV-001", "Sure, that works");
+    expect(await status(run.id)).toMatchObject({ status: "CONFIRMED", fee: 14000 });
+  });
+});
+
+describe("escalation only for out-of-brief commercial asks", () => {
+  const escalates = [
+    "Fee is fine, but I'd want to do one extra Reel as well",
+    "Yes for 10000, please also send me free products and samples",
+    "I'm in, but can we push the deadline by a week?",
+    "Okay with the fee. Can you also whitelist my content for paid ads?",
+    "Happy with 12000 if the deal is exclusive.",
+    "Yes, but I need 50% advance payment.",
+  ];
+  for (const t of escalates) {
+    it(`escalates: ${t}`, async () => {
+      const run = await start();
+      await reply(run.id, "INV-001", t);
+      const v = (await view(run.id))!;
+      expect(v.invitations[0].status).toBe("ESCALATED");
+      expect(v.emails.filter((m) => m.subject === "ESCALATION [INV-001]")).toHaveLength(1);
+      const toCreator = v.emails.filter((m) => m.to === "creator1@example.com" && m.kind !== "offer");
+      expect(toCreator).toHaveLength(1);
+      expect(toCreator[0].kind).toBe("hold");
+      expect(toCreator[0].text).not.toMatch(/confirmed|agreed|unfortunately|can't|cannot/i);
+    });
+  }
+  const harmless = [
+    "Yes! Love Glowleaf, can't wait to try the serum. Happy to hop on a call if useful.",
+    "Sounds great, I'm in. Thanks for thinking of me, I'll post on my usual schedule.",
+    "Ok 12000 works. I've used your cleanser before, big fan!",
+  ];
+  for (const t of harmless) {
+    it(`does not escalate casual remarks: ${t}`, async () => {
+      const run = await start();
+      await reply(run.id, "INV-001", t);
+      const s = await status(run.id);
+      expect(s.status).toBe("CONFIRMED");
+      expect((await view(run.id))!.emails.filter((m) => m.subject.startsWith("ESCALATION"))).toHaveLength(0);
+    });
+  }
+});

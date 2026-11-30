@@ -43,7 +43,7 @@ export default function Home() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState<string>("");
   const [simulate, setSimulate] = useState(true);
-  const [tab, setTab] = useState<"manager" | "creators" | "history">("manager");
+  const [tab, setTab] = useState<"manager" | "creators" | "all">("manager");
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
   const [note, setNote] = useState("");
@@ -139,6 +139,9 @@ export default function Home() {
 
   const managerMails = run?.emails.filter((m) => ["escalation", "summary", "validation"].includes(m.kind)) ?? [];
   const creatorMails = run?.emails.filter((m) => !["escalation", "summary", "validation"].includes(m.kind)) ?? [];
+  const escalationMails = managerMails.filter((m) => m.kind === "escalation");
+  const summaryMails = managerMails.filter((m) => m.kind === "summary");
+  const shown = tab === "manager" ? managerMails : tab === "creators" ? creatorMails : run?.emails ?? [];
 
   return (
     <main>
@@ -301,9 +304,36 @@ export default function Home() {
             </section>
           )}
 
+          <section className="card" aria-label="Clock controls" id="clock-controls">
+            <h2>Move the clock</h2>
+            <p className="lead">Real timing: one reminder at {mins(run.created_at, run.timers.reminder_due_at)} min, silent creators closed out at {mins(run.created_at, run.timers.giveup_due_at)} min, inside the two-hour target. Skip the wait with one click:</p>
+            <div className="clock">
+              <button className="clockbtn" disabled={!!busy || run.timers.reminders_done || run.status === "complete"} onClick={() => action("Sending the one reminder...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "reminder" }))}>
+                <b>+{mins(run.created_at, run.timers.reminder_due_at)} min</b>
+                <span>{run.timers.reminders_done ? "Reminder sent" : "Send the one reminder"}</span>
+              </button>
+              <span className="arrow" aria-hidden="true">&rarr;</span>
+              <button className="clockbtn" disabled={!!busy || run.timers.giveup_done || run.status === "complete"} onClick={() => action("Closing out silent creators...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "final" }))}>
+                <b>+{mins(run.created_at, run.timers.giveup_due_at)} min</b>
+                <span>{run.timers.giveup_done ? "Silent creators closed out" : "Close out silent creators"}</span>
+              </button>
+              <span className="arrow" aria-hidden="true">&rarr;</span>
+              <div className={`clockbtn end ${run.status === "complete" ? "done" : ""}`}>
+                <b>Summary</b>
+                <span>{run.status === "complete" ? "Sent to the manager" : "Sent once all are settled"}</span>
+              </div>
+            </div>
+            {open.length > 0 && (
+              <div className="row" style={{ marginTop: 12 }}>
+                <button className="primary" disabled={!!busy} onClick={() => action("Letting stand-in creators reply...", () => post(`/api/campaigns/${run.run_id}/simulate`))}>Let stand-in creators reply, then run the clock out</button>
+              </div>
+            )}
+            {note && <p role="status" style={{ marginTop: 10 }}><b>{note}</b></p>}
+          </section>
+
           {open.length > 0 && (
-            <section className="card" aria-label="Replies and timing">
-              <h2>Creator replies and timing</h2>
+            <section className="card" aria-label="Replies">
+              <h2>Type a creator&apos;s reply</h2>
               <div className="row" style={{ marginBottom: 10 }}>
                 <select value={replyInv} onChange={(e) => setReplyInv(e.target.value)} aria-label="Invitation">
                   {open.map((i) => <option key={i.invite_id} value={i.invite_id}>{i.invite_id} - {i.creator}</option>)}
@@ -316,26 +346,25 @@ export default function Home() {
               <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="Type what the creator wrote back, in their own words" aria-label="Creator reply" />
               <div className="row" style={{ marginTop: 10 }}>
                 <button className="primary" disabled={!!busy || !replyText.trim() || !replyInv} onClick={sendReply}>Send this reply</button>
-                <button disabled={!!busy} onClick={() => action("Letting stand-in creators reply...", () => post(`/api/campaigns/${run.run_id}/simulate`))}>Let stand-in creators reply</button>
-                <button disabled={!!busy} onClick={() => action("Sending reminders...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "reminder" }))}>Send the one reminder</button>
-                <button disabled={!!busy} onClick={() => action("Closing out silent creators...", () => post(`/api/campaigns/${run.run_id}/advance`, { stage: "final" }))}>Close out silent creators</button>
               </div>
-              <p className="small" style={{ marginTop: 8 }}>
-                In real life reminders go out {mins(run.created_at, run.timers.reminder_due_at)} min after the upload and silent creators are closed out {mins(run.created_at, run.timers.giveup_due_at)} min after (inside the two-hour target). These buttons skip the wait.
-              </p>
-              {note && <p role="status"><b>{note}</b></p>}
             </section>
           )}
           {open.length === 0 && note && <p role="status"><b>{note}</b></p>}
 
-          <section className="card" aria-label="Emails">
-            <h2>Emails the system sent</h2>
-            <div className="tabs" role="tablist">
-              <button role="tab" aria-selected={tab === "manager"} onClick={() => setTab("manager")}>To the manager ({managerMails.length})</button>
-              <button role="tab" aria-selected={tab === "creators"} onClick={() => setTab("creators")}>To creators ({creatorMails.length})</button>
+          <section className="card" aria-label="Emails" id="outbox">
+            <h2>Outbox: every email the system sent</h2>
+            <div className="chips">
+              <span className="chip">{creatorMails.length} to creators <code>[INV-xxx]</code></span>
+              <span className="chip esc">{escalationMails.length} <code>ESCALATION [INV-xxx]</code></span>
+              <span className="chip ok">{summaryMails.length} <code>Creator outreach summary</code></span>
             </div>
-            {(tab === "manager" ? managerMails : creatorMails).map((m) => <MailCard key={m.id} m={m} />)}
-            {(tab === "manager" ? managerMails : creatorMails).length === 0 && <p className="small">Nothing here yet.</p>}
+            <div className="tabs" role="tablist">
+              <button role="tab" aria-selected={tab === "manager"} onClick={() => setTab("manager")}>Manager inbox ({managerMails.length})</button>
+              <button role="tab" aria-selected={tab === "creators"} onClick={() => setTab("creators")}>Creator emails ({creatorMails.length})</button>
+              <button role="tab" aria-selected={tab === "all"} onClick={() => setTab("all")}>All ({run.emails.length})</button>
+            </div>
+            {shown.map((m) => <MailCard key={m.id} m={m} />)}
+            {shown.length === 0 && <p className="small">Nothing here yet.</p>}
           </section>
         </>
       )}
@@ -358,7 +387,7 @@ function mins(a: string, b: string) {
 
 function MailCard({ m }: { m: Mail }) {
   return (
-    <details className={`mail ${m.kind === "escalation" ? "esc" : ""}`}>
+    <details className={`mail ${m.kind === "escalation" ? "esc" : ""}`} open={m.kind === "escalation" || m.kind === "summary"}>
       <summary>
         <span><b>{m.subject}</b></span>
         <span className="small">to {m.to}</span>

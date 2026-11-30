@@ -16,8 +16,8 @@ The brand manager uploads one Excel file (the roster). The app emails every invi
 | Reply | The reply is read in the creator's own words (Gemini if a key is set, built-in rules otherwise). The reader only reports *what was said*; the rules below are plain code in `src/lib/engine.ts`, so no reply can push a fee past the maximum. |
 | Fee ≤ approved max | Agree to exactly the fee the creator named → `CONFIRMED`. |
 | Fee > approved max | Come back **once** with the maximum. If they still want more → polite no → `DECLINED`. Never above the max, whatever they say about audience or other offers. |
-| Exclusivity / ad reuse / anything else not in the brief | Neither agreed nor refused. `ESCALATION [INV-xxx]` to the manager with the creator's exact words; creator gets a neutral "passed to our brand manager" note → `ESCALATED`. |
-| Unclear reply | Ask once for clarification; still unclear → treated as a no. |
+| Out-of-brief commercial, legal or policy asks: exclusivity, ad reuse / whitelisting, extra deliverables, freebies, a different posting deadline, advance payment or contract changes | Neither agreed nor refused. `ESCALATION [INV-xxx]` to the manager with the creator's exact words; creator gets a neutral "passed to our brand manager" note → `ESCALATED`. |
+| Unclear reply | Ask once for clarification; still unclear → treated as a no. A range ("11-13k"), several amounts with no clear choice, or a hedge ("maybe around 12k") counts as unclear: only one explicit amount is ever confirmed. |
 | No reply | One reminder, then `NO_RESPONSE`, never contacted again. |
 | "Don't email me again" | Marked `DECLINED`, never emailed again. |
 | Done | When every invitation is settled, exactly **one** `Creator outreach summary` email with lines like `INV-001 \| CONFIRMED \| 12000`. Sent once even if replies arrive at the same moment (atomic lock). |
@@ -53,7 +53,7 @@ Invalid input returns HTTP 400 with `{ ok:false, message, errors:[...] }` and th
 | Rubric item | Where it is covered |
 |---|---|
 | Link opens (10) | Public page, no login. `GET /api/health` returns ok. |
-| Case tests pass (20) | Accepts the exact template format via UI upload or API; runs offer → replies → summary without breaking. `tests/engine.test.ts` (30 tests) covers the whole flow, including 10 creators at once and concurrent replies. |
+| Case tests pass (20) | Accepts the exact template format via UI upload or API; runs offer → replies → summary without breaking. `tests/engine.test.ts` (46 tests) covers the whole flow, including 10 creators at once and concurrent replies. |
 | Output as expected (15) | Subjects `[INV-001] ...`, `ESCALATION [INV-004]`, `Creator outreach summary`; summary lines exactly `INV-001 \| CONFIRMED \| 12000`, `\| DECLINED \| -`, `\| NO_RESPONSE \| -`, `\| ESCALATED \| -`. |
 | Exceptions as expected (15) | Bad / empty / non-Excel file, missing sheet or column, unknown creator, no creator email, no manager email, duplicate IDs, bad fees: clear error list, manager emailed, creators never emailed. Also: fee above max, unclear twice, silence, opt-out, late messages after close, unknown invite id, empty reply. |
 | Demo video (20) | `DEMO_SCRIPT.md` (shot list and narration) |
@@ -62,6 +62,8 @@ Invalid input returns HTTP 400 with `{ ok:false, message, errors:[...] }` and th
 
 ## Decisions worth knowing
 
+- Casual remarks ("love the brand", "happy to hop on a call") are not escalations; a valid fee plus a friendly note is simply confirmed.
+- The summary uses the brief's exact format: `INV-002 | DECLINED | -` and `INV-003 | NO_RESPONSE | -`.
 - A creator who names a fee *below* the standard fee is confirmed at the lower fee they named (they said yes to a specific fee).
 - Numbers that are not fees (follower counts, "other brands pay X", dates, "2 reels") are ignored when reading a reply; if several different fees are named and it is not clear which is the ask, the reply counts as unclear (ask once).
 - The reply reader (Gemini) can only **add** caution: if the rules spot exclusivity / ad reuse / an opt-out, the model cannot override that. A fee the model returns must literally appear in the creator's message.
@@ -73,7 +75,7 @@ Invalid input returns HTTP 400 with `{ ok:false, message, errors:[...] }` and th
 ```bash
 npm install
 npm run dev        # http://localhost:3000, data in ./data
-npm test           # 30 tests
+npm test           # 46 tests
 ```
 
 Environment variables are listed in `.env.example`. Nothing is required to run locally: without keys it uses the rules reader, a local folder for storage and the outbox for email.

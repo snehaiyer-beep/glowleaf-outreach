@@ -1,4 +1,4 @@
-import { classifyReply, stripQuoted } from "./classify";
+import { classifyReply, REQUEST_LABEL, stripQuoted } from "./classify";
 import { listMail, sendMail } from "./mailer";
 import { getStore } from "./store";
 import * as T from "./templates";
@@ -129,7 +129,7 @@ async function close(runId: string, s: InviteState, outcome: Outcome, reason: st
 }
 
 async function escalate(runId: string, s: InviteState, text: string, c: Classification) {
-  const asked = c.requests.map((r) => (r === "ad_usage" ? "the right to reuse their content in ads" : r === "exclusivity" ? "exclusivity" : "something the brief doesn't cover"));
+  const asked = c.requests.map((r) => REQUEST_LABEL[r]);
   const reason = c.requests.length
     ? "The creator asked for something the brief does not cover. This is your call."
     : "This reply needs your decision.";
