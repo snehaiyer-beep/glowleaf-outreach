@@ -20,6 +20,24 @@ const SAMPLES = [
   "Please don't email me again.",
 ];
 
+const MOCK = [
+  { id: "INV-001", name: "Riya Kapoor", niche: "Skincare", status: "CONFIRMED", fee: 12000, why: "Asked for Rs 12,000, within her approved maximum" },
+  { id: "INV-002", name: "Aarav Mehta", niche: "Wellness", status: "DECLINED", fee: null, why: "Fully booked this month" },
+  { id: "INV-003", name: "Sana Qureshi", niche: "Beauty", status: "NO_RESPONSE", fee: null, why: "No reply after one reminder" },
+  { id: "INV-004", name: "Meera Nair", niche: "Skincare", status: "ESCALATED", fee: null, why: "Asked for exclusivity, sent to the manager" },
+  { id: "INV-005", name: "Kabir Singh", niche: "Lifestyle", status: "CONFIRMED", fee: 12000, why: "Asked too much, accepted our maximum" },
+  { id: "INV-006", name: "Tanya Bose", niche: "Beauty", status: "DECLINED", fee: null, why: "Still wanted more than the maximum" },
+];
+
+function Leaf({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M26 5C13 5 6 12 6 21c0 2 .4 3.6 1 5 1.4.6 3 1 5 1 9 0 14-7 14-22Z" fill="var(--sage)" />
+      <path d="M8 25c4-7 9-11 15-15" stroke="var(--card)" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function Home() {
   const [run, setRun] = useState<RunView | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -29,6 +47,7 @@ export default function Home() {
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
   const [note, setNote] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const inflight = useRef(false);
 
@@ -81,6 +100,11 @@ export default function Home() {
     }
   }
 
+  async function runSample() {
+    const b = await fetch("/Glowleaf_Demo_Roster.xlsx").then((r) => r.blob());
+    await upload(new File([b], "Glowleaf_Demo_Roster.xlsx"));
+  }
+
   async function action(label: string, fn: () => Promise<{ ok?: boolean; message?: string } & Partial<RunView>>) {
     setBusy(label);
     setNote("");
@@ -118,40 +142,99 @@ export default function Home() {
 
   return (
     <main>
-      <h1>Glowleaf creator outreach</h1>
-      <p className="sub">Upload the creator list for a campaign and hear back once, with every creator either confirmed or clearly accounted for.</p>
+      <div className="nav"><Leaf /> Glowleaf</div>
+      <header className="hero">
+        <div className="eyebrow">Creator partnerships</div>
+        <h1>Lock a campaign in a day, not nine.</h1>
+        <p>Upload the creator list. We invite everyone, negotiate inside your approved fees, and send you one summary where every creator is confirmed or clearly accounted for.</p>
+      </header>
 
-      <section className="card" aria-label="Upload">
-        <h2>1. Upload the roster</h2>
-        <div className="row">
-          <input
-            ref={fileRef}
-            id="roster-file"
-            name="file"
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            disabled={!!busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) upload(f);
+      <div className="grid2">
+        <section className="card" aria-label="Upload">
+          <h2>Upload the roster</h2>
+          <p className="lead">The Excel template with a Creators sheet and an Invitations sheet.</p>
+          <div
+            className={`drop ${dragOver ? "over" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f && !busy) upload(f);
             }}
-          />
-        </div>
-        <p className="small" style={{ marginTop: 10 }}>
-          <label>
-            <input type="checkbox" checked={simulate} onChange={(e) => setSimulate(e.target.checked)} disabled={!!busy} /> Let stand-in creators reply automatically (demo mode). Untick to type each creator&apos;s reply yourself.
+          >
+            <Leaf size={34} />
+            <div className="big">Drop your .xlsx here</div>
+            <div className="small">or choose it from your computer. It starts straight away.</div>
+            <input
+              ref={fileRef}
+              id="roster-file"
+              name="file"
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={!!busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) upload(f);
+              }}
+            />
+          </div>
+          <label className="toggle">
+            <input type="checkbox" checked={simulate} onChange={(e) => setSimulate(e.target.checked)} disabled={!!busy} />
+            <span>Demo mode: stand-in creators reply automatically. <span className="small">Untick to type each creator&apos;s reply yourself.</span></span>
           </label>
-        </p>
-        <p className="small">
-          Need a file? <a href="/Glowleaf_Input_Template.xlsx">Download the template</a> or <a href="/Glowleaf_Demo_Roster.xlsx">a 10-creator demo roster</a>.
-        </p>
-        {busy && (
-          <p role="status">
-            <span className="spin" />
-            {busy}
-          </p>
-        )}
-      </section>
+          <div className="row" style={{ marginTop: 16 }}>
+            <button className="primary" disabled={!!busy} onClick={runSample}>Try the sample roster</button>
+            <a className="btn" href="/Glowleaf_Input_Template.xlsx">Download template</a>
+            <a className="btn" href="/Glowleaf_Demo_Roster.xlsx">Demo roster (10 creators)</a>
+          </div>
+          {busy && (
+            <p role="status" style={{ marginTop: 14 }}>
+              <span className="spin" />
+              {busy}
+            </p>
+          )}
+        </section>
+
+        <section className="card" aria-label="How it works">
+          <h2>How it works</h2>
+          <div className="steps">
+            <div className="step"><span className="n">1</span><div><b>Everyone is invited</b><span className="small">Each creator gets the standard fee on file, by email.</span></div></div>
+            <div className="step"><span className="n">2</span><div><b>Replies are read and handled</b><span className="small">Fees up to the approved maximum are agreed. Never above it. Exclusivity or ad reuse goes to you.</span></div></div>
+            <div className="step"><span className="n">3</span><div><b>You hear back once</b><span className="small">One summary email, every invitation accounted for, within two hours.</span></div></div>
+          </div>
+        </section>
+      </div>
+
+      {!run && !failure && !busy && (
+        <section className="card sample" aria-label="Sample preview">
+          <span className="sample-tag">SAMPLE PREVIEW - not your data</span>
+          <h2>What you will see</h2>
+          <p className="lead">A glance at a finished campaign. Upload a file, or try the sample roster, to run a real one.</p>
+          <div className="stats">
+            <div className="stat c"><b>2</b><span>Confirmed</span></div>
+            <div className="stat d"><b>2</b><span>Declined</span></div>
+            <div className="stat"><b>1</b><span>No response</span></div>
+            <div className="stat e"><b>1</b><span>Needs your decision</span></div>
+          </div>
+          <div className="tablewrap">
+            <table>
+              <thead><tr><th>Creator</th><th>Status</th><th>Fee</th><th>What happened</th></tr></thead>
+              <tbody>
+                {MOCK.map((m) => (
+                  <tr key={m.id}>
+                    <td><b>{m.name}</b><div className="code">{m.niche}</div></td>
+                    <td><span className={`pill ${m.status}`}>{LABEL[m.status]}</span></td>
+                    <td>{m.fee ? rs(m.fee) : "-"}</td>
+                    <td>{m.why}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {failure && (
         <section className="card" role="alert" aria-label="Problem with the file">
@@ -174,18 +257,18 @@ export default function Home() {
       {run && run.status !== "rejected" && (
         <>
           <section className="card" aria-label="Result">
-            <h2>2. Where things stand</h2>
+            <h2>Where things stand</h2>
             {run.status === "complete" ? (
               <div className="banner ok" role="status">All {run.totals.invitations} invitations are settled. The manager has been sent the summary email.</div>
             ) : (
               <div className="banner warn" role="status">{run.totals.open} of {run.totals.invitations} invitations are still waiting on a creator.</div>
             )}
             <div className="stats">
-              <div className="stat"><b>{run.totals.confirmed}</b>Confirmed</div>
-              <div className="stat"><b>{run.totals.declined}</b>Declined</div>
-              <div className="stat"><b>{run.totals.no_response}</b>No response</div>
-              <div className="stat"><b>{run.totals.escalated}</b>Needs a decision</div>
-              <div className="stat"><b>{run.totals.open}</b>Waiting</div>
+              <div className="stat c"><b>{run.totals.confirmed}</b><span>Confirmed</span></div>
+              <div className="stat d"><b>{run.totals.declined}</b><span>Declined</span></div>
+              <div className="stat"><b>{run.totals.no_response}</b><span>No response</span></div>
+              <div className="stat e"><b>{run.totals.escalated}</b><span>Needs a decision</span></div>
+              <div className="stat"><b>{run.totals.open}</b><span>Waiting</span></div>
             </div>
             <div className="tablewrap">
               <table>
@@ -197,7 +280,7 @@ export default function Home() {
                     <tr key={i.invite_id} data-invite={i.invite_id}>
                       <td><b>{i.invite_id}</b></td>
                       <td>{i.creator}<div className="small">{i.email}</div></td>
-                      <td><span className={`pill ${i.status}`}>{LABEL[i.status] ?? i.status}</span><div className="small">{i.status}</div></td>
+                      <td><span className={`pill ${i.status}`}>{LABEL[i.status] ?? i.status}</span><div className="code">{i.status}</div></td>
                       <td>{i.status === "CONFIRMED" ? rs(i.fee) : "-"}<div className="small">on file {rs(i.standard_fee)} / max {rs(i.max_fee)}</div></td>
                       <td>
                         {i.reason || (i.status === "PENDING" ? `Offer of ${rs(i.offered_fee)} sent, waiting for a reply` : "")}
@@ -220,7 +303,7 @@ export default function Home() {
 
           {open.length > 0 && (
             <section className="card" aria-label="Replies and timing">
-              <h2>3. Creator replies and timing</h2>
+              <h2>Creator replies and timing</h2>
               <div className="row" style={{ marginBottom: 10 }}>
                 <select value={replyInv} onChange={(e) => setReplyInv(e.target.value)} aria-label="Invitation">
                   {open.map((i) => <option key={i.invite_id} value={i.invite_id}>{i.invite_id} - {i.creator}</option>)}
@@ -264,7 +347,7 @@ export default function Home() {
         </section>
       )}
 
-      <p className="small">API for scripts: <code>POST /api/campaigns</code> (file), <code>POST /api/run</code> (file, start to finish), <code>GET /api/campaigns/:id</code>. See the README.</p>
+      <footer>API for scripts: <code>POST /api/campaigns</code> (file), <code>POST /api/run</code> (file, start to finish), <code>GET /api/campaigns/:id</code>. See the README.</footer>
     </main>
   );
 }
