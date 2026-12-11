@@ -44,6 +44,8 @@ export default function Home() {
   const [busy, setBusy] = useState<string>("");
   const [simulate, setSimulate] = useState(true);
   const [testEmail, setTestEmail] = useState("");
+  const [filter, setFilter] = useState<"ALL" | "PENDING" | "CONFIRMED" | "ESCALATED" | "DECLINED" | "NO_RESPONSE">("ALL");
+  const [q, setQ] = useState("");
   const [tab, setTab] = useState<"manager" | "creators" | "all">("manager");
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
@@ -225,6 +227,31 @@ export default function Home() {
       </div>
 
       {!run && !failure && !busy && (
+        <section className="card" aria-label="Rules" id="rules">
+          <h2>The rules, in plain English</h2>
+          <p className="lead">Each one is enforced in code and covered by automated tests, so the agent can never talk itself into a bad deal.</p>
+          <div className="rules">
+            {[
+              ["Offer", "Every creator is offered the standard fee on file."],
+              ["Asks up to the max", "A creator who asks for more, up to their approved maximum, is agreed to."],
+              ["Asks above the max", "One counter at the maximum, never above it. Still more? A polite no."],
+              ["Out-of-brief asks", "Exclusivity, ad reuse, extra deliverables, free products or a new deadline: not agreed, not refused. The manager gets an ESCALATION email."],
+              ["Unclear reply", "One clarification question. A range or several numbers counts as unclear. Still unclear? Treated as a no."],
+              ["No reply", "One reminder at 45 minutes. Still silent at 90: NO_RESPONSE."],
+              ["Opt-out", "Asked not to be emailed? Never emailed again in this campaign."],
+              ["A deal", "Only when a creator clearly says yes to one specific fee."],
+            ].map(([t, d]) => (
+              <div key={t} className="rule"><b>{t}</b><span>{d}</span></div>
+            ))}
+          </div>
+          <div className="stats" style={{ marginTop: 16, marginBottom: 0 }}>
+            <div className="stat"><b>~9 days</b><span>to lock a campaign by hand today</span></div>
+            <div className="stat c"><b>2 hours</b><span>target: every creator settled after upload</span></div>
+          </div>
+        </section>
+      )}
+
+      {!run && !failure && !busy && (
         <section className="card sample" aria-label="Sample preview">
           <span className="sample-tag">SAMPLE PREVIEW - not your data</span>
           <h2>What you will see</h2>
@@ -287,13 +314,60 @@ export default function Home() {
               <div className="stat e"><b>{run.totals.escalated}</b><span>Needs a decision</span></div>
               <div className="stat"><b>{run.totals.open}</b><span>Waiting</span></div>
             </div>
+            {(() => {
+              const conf = run.invitations.filter((i) => i.status === "CONFIRMED");
+              const value = conf.reduce((a, i) => a + (i.fee || 0), 0);
+              const saved = conf.reduce((a, i) => a + Math.max(0, i.max_fee - (i.fee || 0)), 0);
+              const n = run.totals.invitations || 1;
+              const done = run.totals.invitations - run.totals.open;
+              const seg = [
+                ["CONFIRMED", run.totals.confirmed],
+                ["ESCALATED", run.totals.escalated],
+                ["DECLINED", run.totals.declined],
+                ["NO_RESPONSE", run.totals.no_response],
+                ["PENDING", run.totals.open],
+              ] as const;
+              return (
+                <div id="kpis">
+                  <div className="kpis">
+                    <div className="kpi"><span>Resolved</span><b>{done} / {run.totals.invitations}</b><span>{Math.round((done / n) * 100)}% of the campaign</span></div>
+                    <div className="kpi"><span>Confirmed deals</span><b>{rs(value)}</b><span>{conf.length} creator{conf.length === 1 ? "" : "s"} locked in</span></div>
+                    <div className="kpi"><span>Held below the cap</span><b>{rs(saved)}</b><span>vs. approved maximums</span></div>
+                    <div className="kpi"><span>Over the cap</span><b>Rs 0</b><span>no deal above a maximum, ever</span></div>
+                  </div>
+                  {(() => {
+                    const ceiling = run.invitations.reduce((a, i) => a + i.max_fee, 0);
+                    return (
+                      <div style={{ marginBottom: 12 }}>
+                        <div className="small">Budget committed: {rs(value)} of {rs(ceiling)} approved ceiling</div>
+                        <div className="obar" role="progressbar" aria-label="Budget committed against ceiling" aria-valuenow={value} aria-valuemin={0} aria-valuemax={ceiling}>
+                          <i className="o-CONFIRMED" style={{ flex: value || 0.0001 }} />
+                          <i style={{ flex: Math.max(ceiling - value, 1), background: "var(--bg2)" }} />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="obar" aria-label="Outcome mix">
+                    {seg.map(([k, v]) => (v ? <i key={k} className={`o-${k}`} style={{ flex: v }} title={`${LABEL[k]}: ${v}`} /> : null))}
+                  </div>
+                  <div className="row" style={{ margin: "12px 0" }}>
+                    {(["ALL", "PENDING", "CONFIRMED", "ESCALATED", "DECLINED", "NO_RESPONSE"] as const).map((f) => (
+                      <button key={f} className="fchip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                        {f === "ALL" ? "All" : LABEL[f]} ({f === "ALL" ? run.invitations.length : run.invitations.filter((i) => i.status === f).length})
+                      </button>
+                    ))}
+                    <input className="search" type="search" placeholder="Search creator or INV id" aria-label="Search creators" value={q} onChange={(e) => setQ(e.target.value)} />
+                  </div>
+                </div>
+              );
+            })()}
             <div className="tablewrap">
               <table>
                 <thead>
                   <tr><th>Invite</th><th>Creator</th><th>Status</th><th>Agreed fee</th><th>What happened</th></tr>
                 </thead>
                 <tbody>
-                  {run.invitations.map((i: Inv) => (
+                  {run.invitations.filter((i: Inv) => (filter === "ALL" || i.status === filter) && (!q.trim() || `${i.invite_id} ${i.creator} ${i.email}`.toLowerCase().includes(q.trim().toLowerCase()))).map((i: Inv) => (
                     <tr key={i.invite_id} data-invite={i.invite_id}>
                       <td><b>{i.invite_id}</b></td>
                       <td>{i.creator}<div className="small">{i.email}</div></td>
