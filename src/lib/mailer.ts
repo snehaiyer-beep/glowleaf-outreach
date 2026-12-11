@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { getStore } from "./store";
+import { accessToken, gmailSend, gmailStatus } from "./googleAuth";
 import type { MailRecord } from "./types";
 
 // Every email is written to the outbox (the app shows it, GET /api/campaigns/:id/emails returns it).
@@ -36,6 +37,10 @@ export async function sendMail(m: Omit<MailRecord, "id" | "at" | "delivery">): P
         }),
       );
       if (results.length) delivery = results.every((r) => r.startsWith("ok")) ? "outbox + mirrored by Resend" : `outbox (mirror: ${results.join(", ")})`;
+    } else if (mode === "gmail" && (await accessToken())) {
+      const me = (await gmailStatus()).email || "me";
+      const r = await gmailSend(m.to, m.subject, m.text, me);
+      delivery = r.ok ? `sent by Gmail (${me})` : `outbox (gmail failed: ${r.error})`;
     } else if (mode === "gmail" && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
       const t = nodemailer.createTransport({
         host: "smtp.gmail.com",

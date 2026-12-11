@@ -7,7 +7,7 @@ export const OPTIONS = preflight;
 
 /** GET: is the Gmail inbox connected? POST: read new replies from it now. */
 export async function GET() {
-  return json({ ok: true, configured: inboxConfigured() });
+  return json({ ok: true, configured: await inboxConfigured() });
 }
 
 export async function POST() {

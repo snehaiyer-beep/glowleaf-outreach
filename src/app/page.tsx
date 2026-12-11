@@ -48,6 +48,7 @@ export default function Home() {
   const [q, setQ] = useState("");
   const [inbox, setInbox] = useState<{ configured: boolean; last: string; auto: boolean }>({ configured: false, last: "", auto: false });
   const runIdRef = useRef("");
+  const [gm, setGm] = useState<{ configured: boolean; connected: boolean; email?: string; needs_reconnect?: boolean; banner?: string }>({ configured: false, connected: false });
   const [tab, setTab] = useState<"manager" | "creators" | "all">("manager");
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
@@ -79,6 +80,14 @@ export default function Home() {
       setInbox((s) => ({ ...s, last: "Could not reach the inbox check." }));
     }
   }, [load]);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const g = q.get("gmail");
+    const banner = g === "connected" ? `Gmail connected as ${q.get("as") || "your account"}.` : g ? `Gmail was not connected: ${q.get("reason") || "cancelled"}.` : "";
+    fetch("/api/auth/google/status").then((r) => r.json()).then((j) => setGm({ configured: !!j.configured, connected: !!j.connected, email: j.email, needs_reconnect: j.needs_reconnect, banner: banner || undefined })).catch(() => {});
+    if (g) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  }, []);
 
   useEffect(() => {
     fetch("/api/inbox/scan").then((r) => r.json()).then((j) => setInbox((s) => ({ ...s, configured: !!j.configured }))).catch(() => {});
@@ -176,7 +185,22 @@ export default function Home() {
 
   return (
     <main>
-      <div className="nav"><Leaf /> Glowleaf</div>
+      <div className="nav">
+        <Leaf /> Glowleaf
+        <span className="gmailbox" id="gmail-connect">
+          {gm.connected ? (
+            <>
+              <span className="chip ok">Gmail connected: {gm.email}</span>
+              <button onClick={async () => setGm(await fetch("/api/auth/google/status", { method: "POST" }).then((r) => r.json()))}>Disconnect</button>
+            </>
+          ) : gm.configured ? (
+            <a className="btn primary" href="/api/auth/google">{gm.needs_reconnect ? "Reconnect Gmail" : "Connect Gmail"}</a>
+          ) : (
+            <span className="chip" title="Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET">Gmail sign-in not set up</span>
+          )}
+        </span>
+      </div>
+      {gm.banner && <div className={`banner ${gm.banner.startsWith("Gmail connected") ? "ok" : "bad"}`} role="status">{gm.banner}</div>}
       <header className="hero">
         <div className="eyebrow">Creator partnerships</div>
         <h1>Lock a campaign in a day, not nine.</h1>
