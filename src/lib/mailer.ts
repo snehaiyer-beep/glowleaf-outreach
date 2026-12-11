@@ -36,6 +36,15 @@ export async function sendMail(m: Omit<MailRecord, "id" | "at" | "delivery">): P
         }),
       );
       if (results.length) delivery = results.every((r) => r.startsWith("ok")) ? "outbox + mirrored by Resend" : `outbox (mirror: ${results.join(", ")})`;
+    } else if (mode === "gmail" && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+      const t = nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
+      });
+      await t.sendMail({ from: `Glowleaf Outreach <${process.env.GMAIL_USER}>`, to: m.to, subject: m.subject, text: m.text });
+      delivery = "sent by Gmail";
     } else if (mode === "smtp" && process.env.SMTP_HOST) {
       const t = nodemailer.createTransport({
         host: process.env.SMTP_HOST,

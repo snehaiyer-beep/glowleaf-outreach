@@ -46,6 +46,8 @@ export default function Home() {
   const [testEmail, setTestEmail] = useState("");
   const [filter, setFilter] = useState<"ALL" | "PENDING" | "CONFIRMED" | "ESCALATED" | "DECLINED" | "NO_RESPONSE">("ALL");
   const [q, setQ] = useState("");
+  const [inbox, setInbox] = useState<{ configured: boolean; last: string; auto: boolean }>({ configured: false, last: "", auto: false });
+  const runIdRef = useRef("");
   const [tab, setTab] = useState<"manager" | "creators" | "all">("manager");
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
@@ -62,6 +64,31 @@ export default function Home() {
       setFailure(null);
     }
   }, []);
+
+  runIdRef.current = run?.run_id || "";
+  const scanInbox = useCallback(async () => {
+    try {
+      const r = await fetch("/api/inbox/scan", { method: "POST" });
+      const j = await r.json();
+      const msg = j.ok
+        ? `Checked ${j.checked} new message${j.checked === 1 ? "" : "s"}: ${j.processed} read as replies, ${j.ignored} ignored (not from a creator on the roster).`
+        : (j.errors || ["Inbox check failed"])[0];
+      setInbox((s) => ({ ...s, last: `${new Date().toLocaleTimeString()} - ${msg}` }));
+      if (runIdRef.current) await load(runIdRef.current);
+    } catch {
+      setInbox((s) => ({ ...s, last: "Could not reach the inbox check." }));
+    }
+  }, [load]);
+
+  useEffect(() => {
+    fetch("/api/inbox/scan").then((r) => r.json()).then((j) => setInbox((s) => ({ ...s, configured: !!j.configured }))).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!inbox.auto || !inbox.configured) return;
+    const t = setInterval(scanInbox, 30000);
+    return () => clearInterval(t);
+  }, [inbox.auto, inbox.configured, scanInbox]);
 
   useEffect(() => {
     const id = window.location.hash.replace("#", "");
@@ -438,6 +465,21 @@ export default function Home() {
             </section>
           )}
           {open.length === 0 && note && <p role="status"><b>{note}</b></p>}
+
+          {inbox.configured && (
+            <section className="card" aria-label="Gmail inbox" id="gmail-inbox">
+              <h2>Gmail inbox</h2>
+              <p className="lead">Creator replies are read straight from the connected Gmail inbox. Only mail from creators on the roster with the [INV-xxx] subject is used. Everything else is left alone.</p>
+              <div className="row">
+                <button className="primary" onClick={scanInbox}>Check the inbox now</button>
+                <label className="toggle" style={{ margin: 0 }}>
+                  <input type="checkbox" checked={inbox.auto} onChange={(e) => setInbox((s) => ({ ...s, auto: e.target.checked }))} />
+                  <span>Check every 30 seconds while this tab is open</span>
+                </label>
+              </div>
+              {inbox.last && <p role="status" className="small" style={{ marginTop: 10 }}>{inbox.last}</p>}
+            </section>
+          )}
 
           <section className="card" aria-label="Emails" id="outbox">
             <h2>Outbox: every email the system sent</h2>

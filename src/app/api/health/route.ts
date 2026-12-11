@@ -11,5 +11,6 @@ export async function GET() {
     storage: storeKind(),
     reader: process.env.GEMINI_API_KEY ? "gemini + rules" : "rules",
     delivery: process.env.DELIVERY || "outbox",
+    gmail_inbox: !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
   });
 }

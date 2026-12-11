@@ -12,12 +12,15 @@
   },
   "dependencies": {
     "exceljs": "^4.4.0",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
     "next": "15.5.29",
     "nodemailer": "^6.10.1",
     "react": "19.1.1",
     "react-dom": "19.1.1"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^22.18.0",
     "@types/nodemailer": "^6.4.19",
     "@types/react": "^19.1.12",
