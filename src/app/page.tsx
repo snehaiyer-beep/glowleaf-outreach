@@ -43,6 +43,7 @@ export default function Home() {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState<string>("");
   const [simulate, setSimulate] = useState(true);
+  const [testEmail, setTestEmail] = useState("");
   const [tab, setTab] = useState<"manager" | "creators" | "all">("manager");
   const [replyInv, setReplyInv] = useState("");
   const [replyText, setReplyText] = useState("");
@@ -81,6 +82,7 @@ export default function Home() {
       const fd = new FormData();
       fd.append("file", file);
       fd.append("simulate", String(simulate));
+      if (testEmail.trim()) fd.append("test_email", testEmail.trim());
       const r = await fetch("/api/campaigns", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({ ok: false, message: "The server sent back something unexpected. Please try again." }));
       if (j.ok) {
@@ -186,6 +188,18 @@ export default function Home() {
           <label className="toggle">
             <input type="checkbox" checked={simulate} onChange={(e) => setSimulate(e.target.checked)} disabled={!!busy} />
             <span>Demo mode: stand-in creators reply automatically. <span className="small">Untick to type each creator&apos;s reply yourself.</span></span>
+          </label>
+          <label className="small" style={{ display: "block", marginTop: 14 }}>
+            Test inbox (optional): also email a copy of the manager emails here
+            <input
+              id="test-email"
+              type="email"
+              value={testEmail}
+              onChange={(e) => setTestEmail(e.target.value)}
+              placeholder="you@example.com"
+              disabled={!!busy}
+              style={{ display: "block", width: "100%", marginTop: 6, font: "inherit", padding: "10px 12px", borderRadius: 12, border: "1px solid var(--line)", background: "var(--bg)", color: "var(--ink)" }}
+            />
           </label>
           <div className="row" style={{ marginTop: 16 }}>
             <button className="primary" disabled={!!busy} onClick={runSample}>Try the sample roster</button>

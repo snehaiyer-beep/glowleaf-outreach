@@ -80,7 +80,9 @@ export async function processUpload(req: Request, opts: { simulateDefault: boole
     roster = parsed.roster;
   }
   if (!roster) return fail(["No roster was provided."], []);
-  const meta = await startRun(roster, { source: up.name, simulate });
+  const te = (up.fields.test_email || "").trim();
+  const test_email = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(te) ? te : undefined;
+  const meta = await startRun(roster, { source: up.name, simulate, test_email });
   if (simulate) await playSimulation(meta.id);
   return { meta, up, simulate };
 }

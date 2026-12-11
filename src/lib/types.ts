@@ -68,6 +68,8 @@ export interface RunMeta {
   summary_sent_at: string | null;
   /** set when the file was refused: what was wrong. Nothing was sent to creators. */
   rejected?: string[];
+  /** optional extra inbox that gets a copy of the manager emails (Resend mirror) */
+  test_email?: string;
 }
 
 export interface MailRecord {

@@ -15,19 +15,27 @@ export async function sendMail(m: Omit<MailRecord, "id" | "at" | "delivery">): P
   const mode = (process.env.DELIVERY || "outbox").toLowerCase();
   let delivery = "outbox";
   try {
-    if (mode === "resend" && MANAGER_KINDS.has(m.kind) && process.env.RESEND_API_KEY && process.env.MIRROR_TO) {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || "Glowleaf Outreach <onboarding@resend.dev>",
-          to: [process.env.MIRROR_TO],
-          subject: m.subject,
-          text: `(Copy. In production this goes to ${m.to})\n\n${m.text}`,
+    if (mode === "resend" && MANAGER_KINDS.has(m.kind) && process.env.RESEND_API_KEY) {
+      // copies go to MIRROR_TO plus the optional test inbox typed in on the upload form (stored on the run)
+      const meta = await getStore().get<{ test_email?: string }>(`runs/${m.run_id}/meta.json`).catch(() => null);
+      const targets = [...new Set([process.env.MIRROR_TO, meta?.test_email].filter((x): x is string => !!x).map((x) => x.trim()))];
+      const results = await Promise.all(
+        targets.map(async (to) => {
+          const res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              from: process.env.RESEND_FROM || "Glowleaf Outreach <onboarding@resend.dev>",
+              to: [to],
+              subject: m.subject,
+              text: `(Copy. In production this goes to ${m.to})\n\n${m.text}`,
+            }),
+            signal: AbortSignal.timeout(6000),
+          }).catch(() => null);
+          return res?.ok ? `ok ${to}` : `failed ${to} (${res ? res.status : "no response"})`;
         }),
-        signal: AbortSignal.timeout(6000),
-      });
-      delivery = res.ok ? "outbox + mirrored by Resend" : `outbox (mirror failed: ${res.status})`;
+      );
+      if (results.length) delivery = results.every((r) => r.startsWith("ok")) ? "outbox + mirrored by Resend" : `outbox (mirror: ${results.join(", ")})`;
     } else if (mode === "smtp" && process.env.SMTP_HOST) {
       const t = nodemailer.createTransport({
         host: process.env.SMTP_HOST,

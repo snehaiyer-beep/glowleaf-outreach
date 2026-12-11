@@ -76,7 +76,7 @@ export async function rejectRun(errors: string[], managerEmails: string[], sourc
   return meta;
 }
 
-export async function startRun(roster: Roster, opts: { source: string; simulate: boolean }): Promise<RunMeta> {
+export async function startRun(roster: Roster, opts: { source: string; simulate: boolean; test_email?: string }): Promise<RunMeta> {
   const t = Date.now();
   const creators = new Map(roster.creators.map((c) => [c.creator_id.toLowerCase(), c]));
   const meta: RunMeta = {
@@ -90,6 +90,7 @@ export async function startRun(roster: Roster, opts: { source: string; simulate:
     reminders_done: false,
     giveup_done: false,
     summary_sent_at: null,
+    ...(opts.test_email ? { test_email: opts.test_email } : {}),
   };
   await getStore().put(metaKey(meta.id), meta);
   await getStore().put(`index/${meta.id}.json`, { id: meta.id, created_at: meta.created_at, invite_ids: meta.invite_ids });
